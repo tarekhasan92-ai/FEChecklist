@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ফিরোজা দৈনিক চেকলিস্ট</string>
+    <string name="app_header_title">ফিরোজা এন্টারপ্রাইজ</string>
+    <string name="app_header_subtitle">দৈনিক কাজের চেকলিস্ট — অ্যাকাউন্টেন্ট, ম্যানেজার ও অডিটর</string>
+    <string name="nav_checklist">চেকলিস্ট</string>
+    <string name="nav_closing">ক্লোজিং</string>
+    <string name="nav_periodic">সাপ্তাহিক</string>
+    <string name="nav_history">ইতিহাস</string>
+    <string name="action_today">আজ</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_ok">ঠিক আছে</string>
+    <string name="action_save">সংরক্ষণ</string>
+    <string name="action_delete">মুছে ফেলুন</string>
+    <string name="action_add">যোগ করুন</string>
+    <string name="action_restore">ফেরান</string>
+    <string name="pick_date_title">তারিখ বাছুন</string>
+    <string name="pick_branch_title">শপ / হাউজ বাছুন</string>
+    <string name="reminder_channel_name">দৈনিক রিমাইন্ডার</string>
+    <string name="reminder_channel_description">ফিরোজা এন্টারপ্রাইজের সকাল ও রাতের কাজের রিমাইন্ডার</string>
+</resources>

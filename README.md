@@ -1,11 +1,40 @@
-<div align="center">
+# ফিরোজা দৈনিক চেকলিস্ট — Android অ্যাপ
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+ফিরোজা এন্টারপ্রাইজের অ্যাকাউন্টেন্ট, ম্যানেজার ও অডিটরের দৈনিক কাজের চেকলিস্টের Kotlin + Jetpack Compose Android অ্যাপ।
 
-  <h1>Built with AI Studio</h2>
+## বিল্ড ও রান
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+```bash
+./gradlew assembleDebug
+```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## কী কী আছে
 
-</div>
+| ট্যাব | কাজ |
+|---|---|
+| চেকলিস্ট | ভূমিকা বাছুন (অ্যাকাউন্টেন্ট / ম্যানেজার / অডিটর), তারিখ ও শপ বাছুন, কাজে টিক দিন, নোট লিখুন, নিজের কাজ যোগ করুন, গতকালের বাকি কাজ দেখুন ও সারসংক্ষেপ কপি করুন |
+| ক্লোজিং | দৈনিক ক্লোজিং ফরম — মোট বিক্রি, আদায়, খরচ, হাতে ক্যাশ লিখলেই ক্যাশ অমিল অটো-হিসাব; ওপেনিং ক্যাশ, মোট আদায়, প্রত্যাশিত ক্যাশ ও অমিলের কারণসহ; **PDF ডাউনলোড**, হাতে আঁকা সই |
+| সাপ্তাহিক | দিনের প্রবাহ, টিক দেওয়া যায় এমন সাপ্তাহিক/মাসিক কাজ, লাল সংকেত (জানানো যায়), দায়িত্বের সারসংক্ষেপ, দৈনিক রিমাইন্ডার চালু/বন্ধ (সকাল ৯টা ও রাত ৮টা) |
+| ইতিহাস | **আজকের মালিকের সারসংক্ষেপ** (সব শাখা এক নজরে, শাখা চাপলে চেকলিস্ট খোলে), গত ৭ দিনের শাখাভিত্তিক অগ্রগতি, প্রতিদিনের ক্যাশ অমিল, জানানো লাল সংকেত; প্রতিদিনের PDF, সব শাখার আজকের সারসংক্ষেপ কপি, **JSON ব্যাকআপ নেওয়া/ফেরানো** |
+
+## প্রজেক্ট কাঠামো
+
+```
+app/src/main/java/com/example/
+├── MainActivity.kt                  # নেভিগেশন (BottomBar / NavigationRail), তারিখ ও শাখা বাছাই
+├── data/
+│   ├── ChecklistData.kt             # ৯ শাখা, ৩৮ কাজ, ক্লোজিং ঘর, ম্যাট্রিক্স
+│   └── ChecklistStore.kt            # SharedPreferences সংরক্ষণ, টাকার হিসাব, ব্যাকআপ JSON
+├── services/
+│   ├── ReportPdfGenerator.kt        # PdfDocument দিয়ে বাংলা ফন্টসহ দৈনিক রিপোর্টের PDF
+│   └── ReminderScheduler.kt         # WorkManager দিয়ে সকাল ৯টা ও রাত ৮টার রিমাইন্ডার
+└── ui/
+    ├── ChecklistViewModel.kt        # স্টেট ম্যানেজমেন্ট
+    ├── components/SignaturePadField.kt
+    ├── screens/
+    │   ├── ChecklistScreen.kt
+    │   ├── ClosingScreen.kt
+    │   ├── PeriodicScreen.kt
+    │   └── HistoryScreen.kt
+    └── theme/Theme.kt               # Material 3 থিম ও Hind Siliguri / IBM Plex Mono ফন্ট
+```
