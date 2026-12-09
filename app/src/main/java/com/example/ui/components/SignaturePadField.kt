@@ -62,8 +62,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.data.Branch
-import com.example.data.ChecklistStore
+import com.example.data.ChecklistRepository
 import com.example.data.Role
+import com.example.data.StoreSnapshot
 import com.example.ui.theme.LocalFirozaColors
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -78,12 +79,13 @@ fun SignaturePadField(
     dateKey: String,
     branch: Branch,
     role: Role,
-    store: ChecklistStore,
+    snapshot: StoreSnapshot,
+    repository: ChecklistRepository,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalFirozaColors.current
-    val dayState = store.getDay(dateKey, branch.id, role)
+    val dayState = snapshot.getDay(dateKey, branch.id, role)
     val savedPng = dayState.signaturePng
 
     var drawingMode by remember(dateKey, branch.id, role) { mutableStateOf(false) }
@@ -156,7 +158,7 @@ fun SignaturePadField(
                     Text("নতুন করে আঁকুন", color = colors.tealPrimary)
                 }
                 TextButton(
-                    onClick = { store.clearSignature(dateKey, branch.id, role) },
+                    onClick = { repository.clearSignature(dateKey, branch.id, role) },
                     modifier = Modifier.testTag("delete_signature_${role.id}"),
                 ) {
                     Icon(
@@ -221,7 +223,6 @@ fun SignaturePadField(
                     }
                     .testTag("signature_canvas_${role.id}"),
             ) {
-                // Force recomposition on strokeVersion
                 val unused = strokeVersion
                 if (unused >= 0) {
                     val strokeStyle = Stroke(
@@ -271,7 +272,7 @@ fun SignaturePadField(
                         srcW = max(canvasSize.width, 1),
                         srcH = max(canvasSize.height, 1),
                     )
-                    val ok = store.setSignature(dateKey, branch.id, role, base64)
+                    val ok = repository.setSignature(dateKey, branch.id, role, base64)
                     if (!ok) {
                         onToast("সইটি বড় হয়েছে — ছোট করে আবার আঁকুন।")
                         return@Button

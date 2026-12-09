@@ -18,4 +18,19 @@
     <string name="pick_branch_title">শপ / হাউজ বাছুন</string>
     <string name="reminder_channel_name">দৈনিক রিমাইন্ডার</string>
     <string name="reminder_channel_description">ফিরোজা এন্টারপ্রাইজের সকাল ও রাতের কাজের রিমাইন্ডার</string>
+    <string name="widget_quick_add_label">কাস্টম কাজ ও তালিকা যোগ</string>
+    <string name="widget_quick_add_description">অ্যাপ না খুলেই হোম স্ক্রিন থেকে নিজের কাস্টম কাজ ও তালিকা যুক্ত করুন</string>
+    <string name="widget_checklist_label">দৈনিক কাজের চেকলিস্ট</string>
+    <string name="widget_checklist_description">অ্যাপ না খুলেই হোম স্ক্রিন থেকে কাজের চেক বক্সে টিক দিন ও অগ্রগতি দেখুন</string>
+    <string name="widget_closing_label">দৈনিক ক্লোজিং হিসাব</string>
+    <string name="widget_closing_description">অ্যাপ না খুলেই হোম স্ক্রিন থেকে বিক্রি, আদায়, ক্যাশ অমিল, সই ও ক্লোজিং হিসাব লিখুন</string>
+    <string name="widget_periodic_label">সাপ্তাহিক, মাসিক ও সংকেত</string>
+    <string name="widget_periodic_description">হোম স্ক্রিন থেকেই সাপ্তাহিক ও মাসিক কাজ, লাল সংকেত, দিনের প্রবাহ ও রিমাইন্ডার নিয়ন্ত্রণ করুন</string>
+    <string name="action_widgets">উইজেটস (৪)</string>
+    <string name="widgets_hub_title">হোম স্ক্রিন উইজেটস</string>
+    <string name="widgets_hub_subtitle">অ্যাপ না খুলেই ফোনের হোম স্ক্রিন থেকে কাজ যোগ, টিক, ক্লোজিং হিসাব ও সাপ্তাহিক তদারকি করুন।</string>
+    <string name="widget_pin_button">হোম স্ক্রিনে পিন করুন</string>
+    <string name="widget_open_test_button">খুলুন</string>
+    <string name="widget_refresh_all">সব উইজেট রিফ্রেশ করুন</string>
+    <string name="action_close">বন্ধ করুন</string>
 </resources>

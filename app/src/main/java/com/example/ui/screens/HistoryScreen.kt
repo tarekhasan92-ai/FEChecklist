@@ -11,12 +11,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,9 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Branch
-import com.example.data.ChecklistStore
+import com.example.data.ChecklistRepository
 import com.example.data.ROLES
 import com.example.data.Role
+import com.example.data.StoreSnapshot
 import com.example.data.branches
 import com.example.data.cashDifference
 import com.example.data.formatDateKey
@@ -75,14 +80,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @Composable
 fun HistoryScreen(
     anchorDate: LocalDate,
     dateLabel: String,
     branch: Branch,
-    store: ChecklistStore,
-    storeRevision: Int,
+    snapshot: StoreSnapshot,
+    repository: ChecklistRepository,
+    headerContent: @Composable () -> Unit,
     onOpenBranch: (Branch) -> Unit,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -90,6 +97,7 @@ fun HistoryScreen(
     val context = LocalContext.current
     val colors = LocalFirozaColors.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     var selectedBranch by remember { mutableStateOf(branch) }
     var branchMenuExpanded by remember { mutableStateOf(false) }
@@ -113,7 +121,9 @@ fun HistoryScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             try {
-                val json = store.exportBackupJson()
+                val json = withContext(Dispatchers.IO) {
+                    repository.exportBackupJson()
+                }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(json.toByteArray(Charsets.UTF_8))
@@ -153,7 +163,7 @@ fun HistoryScreen(
         if (uri == null || day == null) return@rememberLauncherForActivityResult
         scope.launch {
             try {
-                val reportData = store.dailyReportFor(formatDateKey(day), formatDateLabel(day), selectedBranch)
+                val reportData = snapshot.dailyReportFor(formatDateKey(day), formatDateLabel(day), selectedBranch)
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { stream ->
                         ReportPdfGenerator.writeDailyReportPdf(context, reportData, stream)
@@ -166,14 +176,18 @@ fun HistoryScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Owner's Today Summary
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "header", contentType = "header") {
+            headerContent()
+        }
+
+        // Owner's Today Summary Header
+        item(key = "owner_summary_header", contentType = "section_title") {
             Column {
                 Text(
                     text = "আজকের মালিকের সারসংক্ষেপ",
@@ -187,69 +201,90 @@ fun HistoryScreen(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                branches.forEach { b ->
-                    val summary = remember(todayKey, b.id, storeRevision) {
-                        var done = 0
-                        var total = 0
-                        for (r in ROLES) {
-                            val st = store.getDay(todayKey, b.id, r)
-                            val all = roleMeta.getValue(r).items + st.customItems
-                            done += all.count { st.done.contains(it.id) }
-                            total += all.size
-                        }
-                        val acc = store.getDay(todayKey, b.id, Role.ACCOUNTANT)
-                        val hasClosing = acc.closing.isNotEmpty()
-                        val diff = cashDifference(acc.closing)
-                        val flags = store.getReportedFlags(todayKey, b.id)
-                        BranchSummaryInfo(done, total, hasClosing, diff, flags.size)
-                    }
+        // 9 Branch Cards
+        items(branches, key = { "owner_${it.id}" }, contentType = { "branch_summary" }) { b ->
+            val summary = remember(todayKey, b.id, snapshot) {
+                var done = 0
+                var total = 0
+                for (r in ROLES) {
+                    val st = snapshot.getDay(todayKey, b.id, r)
+                    val all = roleMeta.getValue(r).items + st.customItems
+                    done += all.count { st.done.contains(it.id) }
+                    total += all.size
+                }
+                val acc = snapshot.getDay(todayKey, b.id, Role.ACCOUNTANT)
+                val hasClosing = acc.closing.isNotEmpty()
+                val diff = cashDifference(acc.closing)
+                val flags = snapshot.getReportedFlags(todayKey, b.id)
+                BranchSummaryInfo(done, total, hasClosing, diff, flags.size)
+            }
+            val pct = if (summary.total == 0) 0 else ((summary.done.toFloat() / summary.total.toFloat()) * 100f).roundToInt()
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.cardSurface)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    .clickable { onOpenBranch(b) }
+                    .padding(14.dp)
+                    .testTag("owner_branch_card_${b.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.cardSurface)
-                            .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
-                            .clickable { onOpenBranch(b) }
-                            .padding(14.dp)
-                            .testTag("owner_branch_card_${b.id}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = getBranchLabel(b),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            val detailText = buildString {
-                                append("কাজ: ${summary.done}/${summary.total}")
-                                if (summary.hasClosing) append(" • ক্যাশ অমিল: ${formatTaka(summary.diff)}")
-                                if (summary.flagCount > 0) append(" • লাল সংকেত: ${summary.flagCount}টি")
-                            }
-                            Text(
-                                text = detailText,
-                                fontFamily = IbmPlexMonoFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = if (summary.hasClosing && summary.diff != 0.0) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (summary.hasClosing && summary.diff != 0.0) colors.redText else colors.mutedText,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "খুলুন",
-                            tint = colors.mutedText,
+                        Text(
+                            text = getBranchLabel(b),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text(
+                            text = "$pct%",
+                            fontFamily = IbmPlexMonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (pct == 100) colors.emeraldText else colors.tealPrimary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (pct == 100) colors.emeraldContainer else colors.tealContainer)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
+                    val detailText = buildString {
+                        append("কাজ: ${summary.done}/${summary.total}")
+                        if (summary.hasClosing) append(" • ক্যাশ অমিল: ${formatTaka(summary.diff)}")
+                        if (summary.flagCount > 0) append(" • লাল সংকেত: ${summary.flagCount}টি")
+                    }
+                    Text(
+                        text = detailText,
+                        fontFamily = IbmPlexMonoFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = if (summary.hasClosing && summary.diff != 0.0) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (summary.hasClosing && summary.diff != 0.0) colors.redText else colors.mutedText,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = "খুলুন",
+                    tint = colors.mutedText,
+                )
             }
+        }
 
-            // Backup / Restore buttons
+        // Backup / Restore buttons
+        item(key = "backup_buttons", contentType = "actions") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
@@ -284,27 +319,26 @@ fun HistoryScreen(
             }
         }
 
-        // Last 7 days history
-        Column(
-            modifier = Modifier.padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column {
-                Text(
-                    text = "গত ৭ দিনের ইতিহাস",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "$dateLabel পর্যন্ত — ${getBranchLabel(selectedBranch)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+        // 7-day history header + filter + copy all button
+        item(key = "history_controls", contentType = "controls") {
+            Column(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column {
+                    Text(
+                        text = "গত ৭ দিনের ইতিহাস",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "$dateLabel পর্যন্ত — ${getBranchLabel(selectedBranch)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
 
-            // Branch filter + Copy all branches button
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     OutlinedButton(
                         onClick = { branchMenuExpanded = true },
@@ -349,20 +383,20 @@ fun HistoryScreen(
                                 add("")
                                 add(getBranchLabel(b))
                                 for (r in ROLES) {
-                                    val st = store.getDay(dKey, b.id, r)
+                                    val st = snapshot.getDay(dKey, b.id, r)
                                     val all = roleMeta.getValue(r).items + st.customItems
                                     val done = all.count { st.done.contains(it.id) }
                                     val name = st.staffName.trim()
                                     val label = if (name.isNotEmpty()) "${roleMeta.getValue(r).title} ($name)" else roleMeta.getValue(r).title
                                     add("- $label: $done/${all.size}")
                                 }
-                                val acc = store.getDay(dKey, b.id, Role.ACCOUNTANT)
+                                val acc = snapshot.getDay(dKey, b.id, Role.ACCOUNTANT)
                                 if (acc.closing.isNotEmpty()) {
                                     add("  ক্যাশ অমিল: ${formatTaka(cashDifference(acc.closing))}")
                                     val reason = (acc.closing["cash-diff-reason"] ?: "").trim()
                                     if (reason.isNotEmpty()) add("  অমিলের কারণ: $reason")
                                 }
-                                val fl = store.getReportedFlags(dKey, b.id)
+                                val fl = snapshot.getReportedFlags(dKey, b.id)
                                 if (fl.isNotEmpty()) {
                                     add("  জানানো লাল সংকেত: ${fl.joinToString(" ; ")}")
                                 }
@@ -386,150 +420,150 @@ fun HistoryScreen(
                     Text("সব শাখার আজকের সারসংক্ষেপ")
                 }
             }
+        }
 
-            // 7-day cards
-            days.forEach { day ->
-                val dKey = formatDateKey(day)
-                val dayOverview = remember(dKey, selectedBranch.id, storeRevision) {
-                    val roleStats = ROLES.map { r ->
-                        val st = store.getDay(dKey, selectedBranch.id, r)
-                        val all = roleMeta.getValue(r).items + st.customItems
-                        val done = all.count { st.done.contains(it.id) }
-                        RoleDayStat(
-                            role = r,
-                            staffName = st.staffName.trim(),
-                            done = done,
-                            total = all.size,
-                            hasActivity = st.done.isNotEmpty() ||
-                                st.notes.isNotEmpty() ||
-                                st.customItems.isNotEmpty() ||
-                                st.closing.isNotEmpty() ||
-                                st.staffName.isNotEmpty() ||
-                                st.signed,
-                        )
-                    }
-                    val acc = store.getDay(dKey, selectedBranch.id, Role.ACCOUNTANT)
-                    val flags = store.getReportedFlags(dKey, selectedBranch.id)
-                    val anyData = roleStats.any { it.hasActivity } || flags.isNotEmpty()
-                    DayHistoryOverview(
-                        anyData = anyData,
-                        hasClosing = acc.closing.isNotEmpty(),
-                        diff = cashDifference(acc.closing),
-                        roleStats = roleStats,
-                        flags = flags,
+        // 7-day cards
+        items(days, key = { "day_${formatDateKey(it)}" }, contentType = { "day_history" }) { day ->
+            val dKey = formatDateKey(day)
+            val dayOverview = remember(dKey, selectedBranch.id, snapshot) {
+                val roleStats = ROLES.map { r ->
+                    val st = snapshot.getDay(dKey, selectedBranch.id, r)
+                    val all = roleMeta.getValue(r).items + st.customItems
+                    val done = all.count { st.done.contains(it.id) }
+                    RoleDayStat(
+                        role = r,
+                        staffName = st.staffName.trim(),
+                        done = done,
+                        total = all.size,
+                        hasActivity = st.done.isNotEmpty() ||
+                            st.notes.isNotEmpty() ||
+                            st.customItems.isNotEmpty() ||
+                            st.closing.isNotEmpty() ||
+                            st.staffName.isNotEmpty() ||
+                            st.signed,
                     )
                 }
+                val acc = snapshot.getDay(dKey, selectedBranch.id, Role.ACCOUNTANT)
+                val flags = snapshot.getReportedFlags(dKey, selectedBranch.id)
+                val anyData = roleStats.any { it.hasActivity } || flags.isNotEmpty()
+                DayHistoryOverview(
+                    anyData = anyData,
+                    hasClosing = acc.closing.isNotEmpty(),
+                    diff = cashDifference(acc.closing),
+                    roleStats = roleStats,
+                    flags = flags,
+                )
+            }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.cardSurface)
-                        .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.cardSurface)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = formatDateLabel(day),
-                            fontFamily = IbmPlexMonoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                    Text(
+                        text = formatDateLabel(day),
+                        fontFamily = IbmPlexMonoFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (dayOverview.hasClosing) {
+                            Text(
+                                text = "ক্যাশ অমিল: ${formatTaka(dayOverview.diff)}",
+                                fontFamily = IbmPlexMonoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = if (dayOverview.diff == 0.0) colors.emeraldText else colors.redText,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                pendingPdfDay = day
+                                dayPdfLauncher.launch("firoza-closing-$dKey-${selectedBranch.id}.pdf")
+                            },
+                            modifier = Modifier.testTag("history_pdf_$dKey"),
                         ) {
-                            if (dayOverview.hasClosing) {
+                            Icon(
+                                imageVector = Icons.Outlined.PictureAsPdf,
+                                contentDescription = "এই দিনের PDF",
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (!dayOverview.anyData) {
+                    Text(
+                        text = "এই দিনের কোনো তথ্য নেই।",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        dayOverview.roleStats.forEach { stat ->
+                            val pct = if (stat.total == 0) 0f else stat.done.toFloat() / stat.total.toFloat()
+                            val title = if (stat.staffName.isNotEmpty()) {
+                                "${roleMeta.getValue(stat.role).title} (${stat.staffName})"
+                            } else {
+                                roleMeta.getValue(stat.role).title
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Text(
-                                    text = "ক্যাশ অমিল: ${formatTaka(dayOverview.diff)}",
+                                    text = title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "${stat.done}/${stat.total}",
                                     fontFamily = IbmPlexMonoFontFamily,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = if (dayOverview.diff == 0.0) colors.emeraldText else colors.redText,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
-                            }
-                            IconButton(
-                                onClick = {
-                                    pendingPdfDay = day
-                                    dayPdfLauncher.launch("firoza-closing-$dKey-${selectedBranch.id}.pdf")
-                                },
-                                modifier = Modifier.testTag("history_pdf_$dKey"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.PictureAsPdf,
-                                    contentDescription = "এই দিনের PDF",
-                                    tint = colors.mutedText,
-                                    modifier = Modifier.size(20.dp),
+                                LinearProgressIndicator(
+                                    progress = { pct },
+                                    color = colors.tealPrimary,
+                                    trackColor = colors.subtleBackground,
+                                    strokeCap = StrokeCap.Round,
+                                    modifier = Modifier
+                                        .width(84.dp)
+                                        .height(8.dp)
+                                        .clip(CircleShape),
                                 )
                             }
                         }
                     }
+                }
 
-                    if (!dayOverview.anyData) {
-                        Text(
-                            text = "এই দিনের কোনো তথ্য নেই।",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText,
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            dayOverview.roleStats.forEach { stat ->
-                                val pct = if (stat.total == 0) 0f else stat.done.toFloat() / stat.total.toFloat()
-                                val title = if (stat.staffName.isNotEmpty()) {
-                                    "${roleMeta.getValue(stat.role).title} (${stat.staffName})"
-                                } else {
-                                    roleMeta.getValue(stat.role).title
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = "${stat.done}/${stat.total}",
-                                        fontFamily = IbmPlexMonoFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { pct },
-                                        color = colors.tealPrimary,
-                                        trackColor = colors.subtleBackground,
-                                        strokeCap = StrokeCap.Round,
-                                        modifier = Modifier
-                                            .width(84.dp)
-                                            .height(8.dp)
-                                            .clip(CircleShape),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (dayOverview.flags.isNotEmpty()) {
-                        Text(
-                            text = "জানানো লাল সংকেত (${dayOverview.flags.size}টি): ${dayOverview.flags.joinToString(" ; ")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.redText,
-                        )
-                    }
+                if (dayOverview.flags.isNotEmpty()) {
+                    Text(
+                        text = "জানানো লাল সংকেত (${dayOverview.flags.size}টি): ${dayOverview.flags.joinToString(" ; ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.redText,
+                    )
                 }
             }
         }
@@ -552,9 +586,13 @@ fun HistoryScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val count = store.importBackup(entries)
-                        pendingRestoreEntries = null
-                        onToast("ব্যাকআপ ফেরানো হয়েছে — ${count}টি তথ্য বসেছে।")
+                        scope.launch {
+                            val count = withContext(Dispatchers.IO) {
+                                repository.importBackup(entries)
+                            }
+                            pendingRestoreEntries = null
+                            onToast("ব্যাকআপ ফেরানো হয়েছে — ${count}টি তথ্য বসেছে।")
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.tealPrimary),
                     modifier = Modifier.testTag("confirm_restore_button"),

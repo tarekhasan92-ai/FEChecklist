@@ -318,6 +318,30 @@ object ReportPdfGenerator {
         }
     }
 
+    fun writePdfToCacheAndCreateShareIntent(
+        context: Context,
+        data: DailyReportData,
+        fileName: String,
+    ): android.content.Intent {
+        val reportsDir = java.io.File(context.cacheDir, "reports").apply { mkdirs() }
+        val file = java.io.File(reportsDir, fileName)
+        file.outputStream().use { stream ->
+            writeDailyReportPdf(context, data, stream)
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file,
+        )
+        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "${data.branchLabel} • ${data.dateLabel}")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return android.content.Intent.createChooser(sendIntent, "PDF শেয়ার করুন")
+    }
+
     private fun closingDisplayValue(closing: Map<String, String>, field: ClosingField): String {
         val raw = (closing[field.id] ?: "").trim()
         if (raw.isEmpty()) return "—"

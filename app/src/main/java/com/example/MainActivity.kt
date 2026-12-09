@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,13 +31,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -87,6 +91,7 @@ import com.example.data.formatDateKey
 import com.example.data.formatDateLabel
 import com.example.data.getBranchLabel
 import com.example.ui.ChecklistViewModel
+import com.example.ui.components.WidgetsHubDialog
 import com.example.ui.screens.ChecklistScreen
 import com.example.ui.screens.ClosingScreen
 import com.example.ui.screens.HistoryScreen
@@ -120,7 +125,7 @@ private data class NavDestinationItem(
 
 private val NAV_ITEMS = listOf(
     NavDestinationItem(ChecklistRoute, R.string.nav_checklist, Icons.Outlined.CheckBox, "nav_checklist"),
-    NavDestinationItem(ClosingRoute, R.string.nav_closing, Icons.Outlined.ReceiptLong, "nav_closing"),
+    NavDestinationItem(ClosingRoute, R.string.nav_closing, Icons.AutoMirrored.Outlined.ReceiptLong, "nav_closing"),
     NavDestinationItem(PeriodicRoute, R.string.nav_periodic, Icons.Outlined.DateRange, "nav_periodic"),
     NavDestinationItem(HistoryRoute, R.string.nav_history, Icons.Outlined.History, "nav_history"),
 )
@@ -153,11 +158,12 @@ fun FirozaChecklistApp(
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle()
     val selectedRole by viewModel.selectedRole.collectAsStateWithLifecycle()
-    val storeRevision by viewModel.storeRevision.collectAsStateWithLifecycle()
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     var datePickerOpen by remember { mutableStateOf(false) }
     var branchPickerOpen by remember { mutableStateOf(false) }
+    var widgetsHubOpen by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(toastMessage) {
@@ -178,6 +184,119 @@ fun FirozaChecklistApp(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    val sharedHeader: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.app_header_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.app_header_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+
+            FlowRow(
+                modifier = Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { datePickerOpen = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .testTag("date_picker_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarMonth,
+                        contentDescription = null,
+                        tint = colors.tealPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = dateLabel,
+                        fontFamily = IbmPlexMonoFontFamily,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+
+                if (!isToday) {
+                    OutlinedButton(
+                        onClick = { viewModel.goToday() },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("go_today_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            tint = colors.tealPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_today),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { branchPickerOpen = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .testTag("branch_picker_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Storefront,
+                        contentDescription = null,
+                        tint = colors.tealPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = getBranchLabel(selectedBranch),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { widgetsHubOpen = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("widgets_hub_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Widgets,
+                        contentDescription = null,
+                        tint = colors.tealPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.action_widgets),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
         }
     }
 
@@ -283,156 +402,68 @@ fun FirozaChecklistApp(
                     .fillMaxHeight(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                Column(
+                NavHost(
+                    navController = navController,
+                    startDestination = ChecklistRoute,
+                    enterTransition = { fadeIn(animationSpec = tween(140)) },
+                    exitTransition = { fadeOut(animationSpec = tween(100)) },
+                    popEnterTransition = { fadeIn(animationSpec = tween(140)) },
+                    popExitTransition = { fadeOut(animationSpec = tween(100)) },
                     modifier = Modifier
                         .widthIn(max = 900.dp)
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxSize(),
                 ) {
-                    // Shared header
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_header_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
+                    composable<ChecklistRoute> {
+                        ChecklistScreen(
+                            dateKey = dateKey,
+                            dateLabel = dateLabel,
+                            branch = selectedBranch,
+                            role = selectedRole,
+                            snapshot = snapshot,
+                            repository = viewModel.repository,
+                            headerContent = sharedHeader,
+                            onRoleChanged = { viewModel.selectRole(it) },
+                            onToast = { viewModel.showToast(it) },
                         )
-                        Text(
-                            text = stringResource(R.string.app_header_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-
-                        FlowRow(
-                            modifier = Modifier.padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { datePickerOpen = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 40.dp)
-                                    .testTag("date_picker_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CalendarMonth,
-                                    contentDescription = null,
-                                    tint = colors.tealPrimary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = dateLabel,
-                                    fontFamily = IbmPlexMonoFontFamily,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-
-                            if (!isToday) {
-                                OutlinedButton(
-                                    onClick = { viewModel.goToday() },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 40.dp)
-                                        .testTag("go_today_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Refresh,
-                                        contentDescription = null,
-                                        tint = colors.tealPrimary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.action_today),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-
-                            OutlinedButton(
-                                onClick = { branchPickerOpen = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 40.dp)
-                                    .testTag("branch_picker_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Storefront,
-                                    contentDescription = null,
-                                    tint = colors.tealPrimary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = getBranchLabel(selectedBranch),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
                     }
-
-                    NavHost(
-                        navController = navController,
-                        startDestination = ChecklistRoute,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        composable<ChecklistRoute> {
-                            ChecklistScreen(
-                                dateKey = dateKey,
-                                dateLabel = dateLabel,
-                                branch = selectedBranch,
-                                role = selectedRole,
-                                store = viewModel.store,
-                                storeRevision = storeRevision,
-                                onRoleChanged = { viewModel.selectRole(it) },
-                                onToast = { viewModel.showToast(it) },
-                            )
-                        }
-                        composable<ClosingRoute> {
-                            ClosingScreen(
-                                dateKey = dateKey,
-                                dateLabel = dateLabel,
-                                branch = selectedBranch,
-                                store = viewModel.store,
-                                storeRevision = storeRevision,
-                                onToast = { viewModel.showToast(it) },
-                            )
-                        }
-                        composable<PeriodicRoute> {
-                            PeriodicScreen(
-                                date = selectedDate,
-                                dateKey = dateKey,
-                                dateLabel = dateLabel,
-                                branch = selectedBranch,
-                                store = viewModel.store,
-                                storeRevision = storeRevision,
-                                onSetRemindersEnabled = { viewModel.setRemindersEnabled(it) },
-                                onToast = { viewModel.showToast(it) },
-                            )
-                        }
-                        composable<HistoryRoute> {
-                            HistoryScreen(
-                                anchorDate = selectedDate,
-                                dateLabel = dateLabel,
-                                branch = selectedBranch,
-                                store = viewModel.store,
-                                storeRevision = storeRevision,
-                                onOpenBranch = { targetBranch ->
-                                    viewModel.openBranchToday(targetBranch)
-                                    navigateToTab(ChecklistRoute)
-                                },
-                                onToast = { viewModel.showToast(it) },
-                            )
-                        }
+                    composable<ClosingRoute> {
+                        ClosingScreen(
+                            dateKey = dateKey,
+                            dateLabel = dateLabel,
+                            branch = selectedBranch,
+                            snapshot = snapshot,
+                            repository = viewModel.repository,
+                            headerContent = sharedHeader,
+                            onToast = { viewModel.showToast(it) },
+                        )
+                    }
+                    composable<PeriodicRoute> {
+                        PeriodicScreen(
+                            date = selectedDate,
+                            dateKey = dateKey,
+                            dateLabel = dateLabel,
+                            branch = selectedBranch,
+                            snapshot = snapshot,
+                            repository = viewModel.repository,
+                            headerContent = sharedHeader,
+                            onSetRemindersEnabled = { viewModel.setRemindersEnabled(it) },
+                            onToast = { viewModel.showToast(it) },
+                        )
+                    }
+                    composable<HistoryRoute> {
+                        HistoryScreen(
+                            anchorDate = selectedDate,
+                            dateLabel = dateLabel,
+                            branch = selectedBranch,
+                            snapshot = snapshot,
+                            repository = viewModel.repository,
+                            headerContent = sharedHeader,
+                            onOpenBranch = { targetBranch ->
+                                viewModel.openBranchToday(targetBranch)
+                                navigateToTab(ChecklistRoute)
+                            },
+                            onToast = { viewModel.showToast(it) },
+                        )
                     }
                 }
             }
@@ -520,6 +551,17 @@ fun FirozaChecklistApp(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    if (widgetsHubOpen) {
+        WidgetsHubDialog(
+            branchId = selectedBranch.id,
+            roleId = selectedRole.id,
+            onDismiss = { widgetsHubOpen = false },
+            onNavigateChecklist = { navigateToTab(ChecklistRoute) },
+            onNavigatePeriodic = { navigateToTab(PeriodicRoute) },
+            onFeedback = { msg -> viewModel.showToast(msg) },
         )
     }
 }

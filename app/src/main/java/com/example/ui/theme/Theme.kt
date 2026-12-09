@@ -101,7 +101,7 @@ private val DarkSemanticColors = FirozaSemanticColors(
 
 val LocalFirozaColors = staticCompositionLocalOf { LightSemanticColors }
 
-private val LightColorScheme: ColorScheme = lightColorScheme(
+val LightColorScheme: ColorScheme = lightColorScheme(
     primary = FirozaTeal,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFCCFBF1),
@@ -124,7 +124,7 @@ private val LightColorScheme: ColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFF991B1B),
 )
 
-private val DarkColorScheme: ColorScheme = darkColorScheme(
+val DarkColorScheme: ColorScheme = darkColorScheme(
     primary = FirozaTealLight,
     onPrimary = Color(0xFF042F2E),
     primaryContainer = Color(0xFF134E4A),

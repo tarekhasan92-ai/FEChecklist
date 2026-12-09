@@ -11,15 +11,15 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.MainActivity
 import com.example.R
-import com.example.data.ChecklistStore
+import com.example.data.local.PreferencesDataStore
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -28,11 +28,11 @@ import java.util.concurrent.TimeUnit
 class DailyReminderWorker(
     appContext: Context,
     params: WorkerParameters,
-) : Worker(appContext, params) {
+) : CoroutineWorker(appContext, params) {
 
-    override fun doWork(): Result {
-        val store = ChecklistStore(applicationContext)
-        if (!store.getRemindersEnabled()) return Result.success()
+    override suspend fun doWork(): Result {
+        val prefs = PreferencesDataStore(applicationContext)
+        if (!prefs.getRemindersEnabled()) return Result.success()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
